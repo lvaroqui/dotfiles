@@ -312,7 +312,6 @@ window-rule {
 }
 
 window-rule {
-    match app-id="firefox$"
     match app-id="code$"
 
     default-column-width {
@@ -376,8 +375,8 @@ binds {
     }
     Mod+L hotkey-overlay-title="Lock the Screen: hyprlock" { spawn "dms" "ipc" "call" "lock" "lock"; }
     Mod+F1 hotkey-overlay-title="Open VS Code" { spawn "code"; }
-    Mod+F2 hotkey-overlay-title="Open a Browser: firefox" { spawn "firefox"; }
-    Mod+F3 hotkey-overlay-title="Open a File Manager: nautilus" { spawn "nautilus"; }
+    Mod+F2 hotkey-overlay-title="Open Browser: firefox" { spawn "firefox"; }
+    Mod+F3 hotkey-overlay-title="Open File Manager" { spawn "nautilus"; }
 
     // You can also use a shell. Do this if you need pipes, multiple commands, etc.
     // Note: the entire command goes as a single argument in the end.
@@ -538,7 +537,13 @@ binds {
     Mod+R { switch-preset-column-width; }
     Mod+Shift+R { switch-preset-window-height; }
     Mod+Ctrl+R { reset-window-height; }
-    Mod+F { maximize-column; }
+    Mod+F {
+    {{#if laptop}}
+        maximize-column;
+    {{else}}
+        set-column-width "50%";
+    {{/if}}
+    }
     Mod+Shift+F { fullscreen-window; }
 
     // Expand the focused column to space not taken up by other fully visible columns.
@@ -605,3 +610,5 @@ binds {
     // moving the mouse or pressing any other key.
     Mod+Shift+P { power-off-monitors; }
 }
+
+include "dms/outputs.kdl"

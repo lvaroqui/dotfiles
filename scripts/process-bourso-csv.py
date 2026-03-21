@@ -4,9 +4,10 @@ import csv
 import sys
 import os
 from datetime import datetime
+import re
 
 
-def process_bourso_csv(input_file, month):
+def process_bourso_csv(input_file, months):
     with open(input_file, mode="r", encoding="utf-8") as file:
         reader = csv.DictReader(file, delimiter=";")
         accounts = {}
@@ -14,9 +15,13 @@ def process_bourso_csv(input_file, month):
             account_label = row["accountLabel"]
 
             if account_label == "VISA ULTIM":
-                description = row["label"]
-                description = description.removeprefix("CARTE ")
-                [date, description] = description.split(" ", 1)
+                label = row["label"]
+                match = re.search(r"(\d{2}/\d{2}/\d{2})", label)
+                if match:
+                    description = label
+                    date = match.group(1)
+                else:
+                    raise ValueError(f"Unexpected label format: {label}")
                 try:
                     dt = datetime.strptime(date, "%d/%m/%y")
                     date = dt.strftime("%Y-%m-%d")
@@ -30,7 +35,10 @@ def process_bourso_csv(input_file, month):
             amount = row["amount"]
 
             transactionMonth = date.split("-")[1]
-            if month != transactionMonth:
+            print(
+                f"Processing transaction: {date} - {description} - {amount} (Month: {transactionMonth})"
+            )
+            if transactionMonth not in months:
                 continue
 
             accounts[account_label] = accounts.get(account_label, [])
@@ -59,5 +67,5 @@ def process_bourso_csv(input_file, month):
 
 if __name__ == "__main__":
     input_file = sys.argv[1]
-    month = sys.argv[2]
-    process_bourso_csv(input_file, month)
+    months = sys.argv[2].split(",")
+    process_bourso_csv(input_file, months)
