@@ -17,6 +17,8 @@ spawn-at-startup "dms" "run"
 
 spawn-sh-at-startup "sleep 5 && setxkbmap fr azerty && touch /home/luc/ididit.txt"
 
+spawn-at-startup "firefox"
+spawn-at-startup "spotify"
 spawn-at-startup "discord"
 
 // Input device configuration.
@@ -114,12 +116,18 @@ environment {
     ELECTRON_OZONE_PLATFORM_HINT "auto"
 }
 
+workspace "browser"
+workspace "chat"
+
 // Settings that influence how windows are positioned and sized.
 // Find more information on the wiki:
 // https://github.com/YaLTeR/niri/wiki/Configuration:-Layout
 layout {
     // Set gaps around windows in logical pixels.
     gaps 12
+
+    empty-workspace-above-first
+    always-center-single-column
 
     // When to center a column when changing focus, options are:
     // - "never", default behavior, focusing an off-screen column will keep at the left
@@ -312,6 +320,28 @@ window-rule {
 }
 
 window-rule {
+    match app-id="discord"
+    match app-id="spotify"
+
+    open-on-workspace "chat"
+    open-focused false
+
+    default-column-width {
+        proportion 0.5;
+    }
+}
+
+window-rule {
+    match at-startup=true app-id="firefox$"
+
+    open-on-workspace "browser"
+
+    default-column-width {
+        proportion 0.5;
+    }
+}
+
+window-rule {
     match app-id="code$"
 
     default-column-width {
@@ -334,25 +364,6 @@ window-rule {
     open-floating true
 }
 
-// Example: block out two password managers from screen capture.
-// (This example rule is commented out with a "/-" in front.)
-/-window-rule {
-    match app-id=r#"^org\.keepassxc\.KeePassXC$"#
-    match app-id=r#"^org\.gnome\.World\.Secrets$"#
-
-    block-out-from "screen-capture"
-
-    // Use this instead if you want them visible on third-party screenshot tools.
-    // block-out-from "screencast"
-}
-
-// Example: enable rounded corners for all windows.
-// (This example rule is commented out with a "/-" in front.)
-/-window-rule {
-    geometry-corner-radius 12
-    clip-to-geometry true
-}
-
 binds {
     // Keys consist of modifiers separated by + signs, followed by an XKB key name
     // in the end. To find an XKB name for a particular key, you may use a program
@@ -373,7 +384,7 @@ binds {
     Mod+D hotkey-overlay-title="Application Launcher" {
         spawn "dms" "ipc" "call" "spotlight" "toggle";
     }
-    Mod+L hotkey-overlay-title="Lock the Screen: hyprlock" { spawn "dms" "ipc" "call" "lock" "lock"; }
+    Mod+Shift+Ctrl+L hotkey-overlay-title="Lock the Screen: hyprlock" { spawn "dms" "ipc" "call" "lock" "lock"; }
     Mod+F1 hotkey-overlay-title="Open VS Code" { spawn "code"; }
     Mod+F2 hotkey-overlay-title="Open Browser: firefox" { spawn "firefox"; }
     Mod+F3 hotkey-overlay-title="Open File Manager" { spawn "nautilus"; }
