@@ -19,7 +19,6 @@ i3 = "~/.i3"
 
 [niri.files]
 "niri/config.kdl" = "~/.config/niri/config.kdl"
-"hypr/hypridle.conf" = "~/.config/hypr/hypridle.conf"
 "systemd/user/gnome-polkit.service" = "~/.config/systemd/user/gnome-polkit.service"
 
 [zsh.files]

@@ -18,6 +18,5 @@ paru -S --needed \
     matugen-bin dgop
 
 # Enable Niri's services
-systemctl --user add-wants niri.service hypridle.service
 systemctl --user add-wants niri.service gnome-polkit.service
 systemctl --user add-wants niri.service syncthingtray.service
