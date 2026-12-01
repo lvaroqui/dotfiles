@@ -1,12 +1,13 @@
 [Unit]
 Description=linear-deps, a viewer for the dependencies between Linear issues
-Documentation=file://%h/.dotfiles/linear-deps/server.py
+Documentation=file://%h/.team-toolbox/tools/linear-deps/README.md
 
 [Service]
 Type=simple
-# run.sh reads the Linear API key from the dotfiles' .env.
+# Runs the copy from the team-toolbox repo, which must be cloned in ~/.team-toolbox.
+# server.py reads the Linear API key from ~/.config/linear-deps/api-key.
 # Caddy serves the app on http://localhost/linear-deps/, so the server also accepts "localhost".
-ExecStart=%h/.dotfiles/linear-deps/run.sh --no-browser --allow-host localhost
+ExecStart=/usr/bin/env python3 %h/.team-toolbox/tools/linear-deps/server.py --no-browser --allow-host localhost
 Restart=on-failure
 RestartSec=5s
 
