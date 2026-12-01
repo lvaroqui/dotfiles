@@ -1,0 +1,15 @@
+[Unit]
+Description=Caddy, the reverse proxy for local services on http://localhost
+Documentation=https://caddyserver.com/docs/
+After=network.target
+
+[Service]
+Type=notify
+# Port 80 needs caddy/50-unprivileged-ports.conf in /etc/sysctl.d/.
+ExecStart=/usr/bin/caddy run --config %h/.config/caddy/Caddyfile
+ExecReload=/usr/bin/caddy reload --config %h/.config/caddy/Caddyfile --force
+Restart=on-failure
+RestartSec=5s
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,15 @@
+{
+    "id": "worktreeLauncher",
+    "name": "Worktrees",
+    "description": "Open a ~/codspeed worktree in VS Code with its herdr session on the right",
+    "version": "0.1.0",
+    "author": "luc",
+    "icon": "folder_code",
+    "type": "launcher",
+    "component": "./WorktreeLauncher.qml",
+    "trigger": "w ",
+    "permissions": [
+        "settings_read",
+        "process"
+    ]
+}

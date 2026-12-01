@@ -6,11 +6,15 @@
 [user]
 	email = luc@varoqui.org
 	name = Luc Varoqui
+{{#if dotter.packages.git-signing}}
+	signingkey = 0x8C89FF62918012A5
+{{/if}}
 [push]
 	default = current
 	autoSetupRemote = true
 [core]
 	editor = code --wait
+	excludesfile = ~/.gitignore_global
 [alias]
 	supdate = submodule update --init --recursive
 	co = checkout
@@ -19,3 +23,11 @@
 	editor = interactive-rebase-tool
 [rebase]
 	autosquash = true
+{{#if dotter.packages.git-signing}}
+[commit]
+	gpgsign = true
+[tag]
+	gpgSign = true
+{{/if}}
+[rerere]
+	enabled = true

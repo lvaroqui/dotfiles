@@ -1,0 +1,93 @@
+{
+  "permissions": {
+    "defaultMode": "auto"
+  },
+  "model": "opus",
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "^(startup|resume|clear|compact|fork)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh '/home/luc/.claude/hooks/herdr-session-title.sh'",
+            "timeout": 10,
+            "async": true
+          }
+        ]
+      },
+      {
+        "matcher": "^(startup|resume|clear|compact|fork)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash '/home/luc/.claude/hooks/herdr-agent-state.sh' session",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh '/home/luc/.claude/hooks/herdr-session-title.sh'",
+            "timeout": 10,
+            "async": true
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh '/home/luc/.claude/hooks/herdr-session-title.sh'",
+            "timeout": 10,
+            "async": true
+          }
+        ]
+      }
+    ]
+  },
+  "worktree": {
+    "baseRef": "fresh"
+  },
+  "enabledPlugins": {
+{{#if dotter.packages.codspeed}}
+    "codspeed-internal@codspeed-internal-marketplace": true,
+{{/if}}
+    "codspeed@claude-plugins-official": true,
+    "slack@anthropic-plugin-directory": true,
+    "rust-analyzer-lsp@claude-plugins-official": true,
+    "plannotator@plannotator": true
+  },
+  "extraKnownMarketplaces": {
+{{#if dotter.packages.codspeed}}
+    "codspeed-internal-marketplace": {
+      "source": {
+        "source": "file",
+        "path": "/home/luc/work/platform/.claude-plugin/marketplace.json"
+      }
+    },
+{{/if}}
+    "plannotator": {
+      "source": {
+        "source": "github",
+        "repo": "backnotprop/plannotator"
+      }
+    }
+  },
+  "modelSettings": {
+    "claude-opus-5-5": {
+      "effortLevel": "medium"
+    },
+    "claude-fable-5-1": {
+      "effortLevel": "high"
+    }
+  },
+  "theme": "dark",
+  "wheelScrollAccelerationEnabled": false
+}

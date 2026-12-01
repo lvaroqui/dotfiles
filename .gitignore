@@ -1,6 +1,8 @@
 .dotter/cache
 .dotter/cache.toml
 .dotter/local.toml
+.env
+__pycache__/
 
 book_downloads/
 books.zip

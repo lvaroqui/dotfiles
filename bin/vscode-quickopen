@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Focus the VS Code window on the current niri workspace and open its Quick
+# Open with the clipboard, to jump to a file path copied from a terminal.
+set -euo pipefail
+
+workspace=$(niri msg -j workspaces | jq -r '.[] | select(.is_focused) | .id')
+
+# Most recently focused VS Code window on that workspace
+window=$(niri msg -j windows | jq -r --argjson ws "$workspace" '
+    [.[] | select(.workspace_id == $ws)
+         | select(.app_id | test("^(code|code-oss|com\\.microsoft\\.VSCode)$"))]
+    | sort_by(.focus_timestamp.secs, .focus_timestamp.nanos)
+    | last | .id // empty')
+
+if [ -z "$window" ]; then
+    notify-send "VS Code Quick Open" "No VS Code window on this workspace"
+    exit 1
+fi
+
+niri msg action focus-window --id "$window"
+# The quickopen-clipboard extension (vscode/quickopen-clipboard) watches this
+# file in every window; the focused one opens Quick Open with the clipboard
+touch "${XDG_RUNTIME_DIR:-/tmp}/vscode-quickopen-clipboard"

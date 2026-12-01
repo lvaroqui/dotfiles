@@ -1,0 +1,16 @@
+# Serves local services on http://localhost, with a landing page at the root.
+# To add a service: add a block below, and a card in site/index.html.
+
+http://localhost {
+	bind 127.0.0.1 ::1
+
+	redir /linear-deps /linear-deps/
+	handle_path /linear-deps/* {
+		reverse_proxy 127.0.0.1:7878
+	}
+
+	handle {
+		root * {$HOME}/.config/caddy/site
+		file_server
+	}
+}

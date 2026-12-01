@@ -1,0 +1,14 @@
+{
+    "id": "memoryHogs",
+    "name": "Memory Hogs",
+    "description": "RAM and swap usage, with a curated breakdown of dev envs, language servers and apps",
+    "version": "0.1.0",
+    "author": "luc",
+    "icon": "memory",
+    "type": "widget",
+    "component": "./MemoryHogsWidget.qml",
+    "permissions": [
+        "settings_read",
+        "process"
+    ]
+}

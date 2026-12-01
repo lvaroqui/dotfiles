@@ -1,0 +1,14 @@
+{
+  "name": "quickopen-clipboard",
+  "displayName": "Quick Open from Clipboard",
+  "description": "Open Quick Open prefilled with the clipboard when the trigger file in $XDG_RUNTIME_DIR is touched",
+  "version": "0.0.2",
+  "publisher": "lvaroqui",
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "main": "./extension.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ]
+}

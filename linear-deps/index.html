@@ -1,0 +1,1489 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Linear dependencies</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8h3l4-4h3M6 8l4 4h3' stroke='%235e6ad2' stroke-width='1.5' fill='none'/%3E%3Ccircle cx='3' cy='8' r='2.5' fill='%235e6ad2'/%3E%3Ccircle cx='13' cy='4' r='2.5' fill='%235e6ad2'/%3E%3Ccircle cx='13' cy='12' r='2.5' fill='%235e6ad2'/%3E%3C/svg%3E">
+<script src="https://cdn.jsdelivr.net/npm/elkjs@0.9.3/lib/elk.bundled.js" integrity="sha384-KO35c6PFq7tFxAEx6FtATwL9vOBOmCzQYr7GM0iTr3oO22s7Jc9OkclOH4AV7jwK" crossorigin="anonymous"></script>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f4f5f7;
+  --surface: #ffffff;
+  --surface-2: #f0f1f3;
+  --border: #dfe1e5;
+  --border-strong: #b9bdc4;
+  --text: #1c1d21;
+  --muted: #6b6f76;
+  --accent: #5e6ad2;
+  --edge: #9ea3ab;
+  --up: #d97f1e;
+  --down: #2f7bea;
+  --danger: #d1453b;
+  --add: #1a9b4b;
+  --redundant: #b03ad1;
+  --shadow: 0 1px 2px rgb(0 0 0 / 6%), 0 2px 6px rgb(0 0 0 / 4%);
+  /* Milestone colors, in Linear's milestone order (validated categorical palette). */
+  --m1: #2a78d6; --m2: #eb6834; --m3: #1baf7a; --m4: #eda100;
+  --m5: #e87ba4; --m6: #008300; --m7: #6250d6; --m8: #e34948;
+  --m-other: #b9bdc4;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #101113;
+    --surface: #1a1b1e;
+    --surface-2: #232428;
+    --border: #2d2e33;
+    --border-strong: #4a4c53;
+    --text: #e3e4e8;
+    --muted: #8d919a;
+    --accent: #7c86ea;
+    --edge: #555962;
+    --up: #f0a24e;
+    --down: #5d9df7;
+    --danger: #ef6a5e;
+    --add: #3fb96a;
+    --redundant: #d77cf0;
+    --shadow: 0 1px 2px rgb(0 0 0 / 45%);
+    --m1: #3987e5; --m2: #d95926; --m3: #199e70; --m4: #c98500;
+    --m5: #d55181; --m6: #008300; --m7: #9085e9; --m8: #e66767;
+    --m-other: #4a4c53;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; }
+body {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--text);
+  font: 13px/1.4 Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+button, input { font: inherit; color: inherit; }
+button {
+  padding: 5px 11px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface-2);
+  cursor: pointer;
+}
+button:hover { border-color: var(--border-strong); }
+button:disabled { opacity: .5; cursor: default; }
+input[type="search"], input[type="text"] {
+  padding: 5px 9px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  outline: none;
+}
+input[type="search"]:focus, input[type="text"]:focus { border-color: var(--accent); }
+a { color: inherit; }
+.grow { flex: 1; }
+
+header, #toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 8px 16px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+#picker { position: relative; display: flex; gap: 6px; flex: 0 1 560px; min-width: 0; }
+#project-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 20;
+  width: max(100%, min(520px, 100vw - 32px));
+  max-height: min(70vh, 560px);
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 18%);
+}
+#project-menu h4 { margin: 8px 8px 4px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+#project-menu .option { padding: 6px 8px; border-radius: 6px; cursor: pointer; }
+#project-menu .option.active { background: var(--surface-2); }
+#project-menu .option.current .name::after { content: " ✓"; color: var(--accent); }
+#project-menu .name { font-weight: 500; }
+#project-menu .sub { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
+#project-menu .empty { padding: 8px; color: var(--muted); }
+#project { flex: 1; min-width: 0; }
+#stats { color: var(--muted); }
+#stats a { color: var(--text); font-weight: 600; text-decoration: none; }
+#stats a:hover { text-decoration: underline; }
+#stats .warn { color: var(--danger); }
+#toolbar { padding-block: 6px; }
+#toolbar label { display: flex; align-items: center; gap: 5px; color: var(--muted); cursor: pointer; white-space: nowrap; }
+#toolbar label:hover { color: var(--text); }
+#search { width: 220px; }
+
+main { flex: 1; display: flex; min-height: 0; }
+#viewport {
+  position: relative;
+  flex: 1;
+  overflow: hidden;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+#viewport.panning { cursor: grabbing; }
+#world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+#world.animate { transition: transform .3s ease; }
+#edges { position: absolute; left: 0; top: 0; overflow: visible; }
+#nodes { position: absolute; left: 0; top: 0; }
+
+.edge { fill: none; stroke: var(--edge); stroke-width: 1.5; transition: opacity .15s; }
+.edge.blocks { marker-end: url(#arrow); }
+.edge.parent { stroke-dasharray: 6 4; }
+.edge.related, .edge.duplicate { stroke-dasharray: 1 4; stroke-linecap: round; stroke-width: 2; }
+.edge.near { stroke: var(--accent); }
+.edge.up { stroke: var(--up); stroke-width: 2.25; marker-end: url(#arrow-up); }
+.edge.down { stroke: var(--down); stroke-width: 2.25; marker-end: url(#arrow-down); }
+.edge.dim { opacity: .12; }
+/* A "blocks" link that another chain of links already implies. */
+.edge.redundant { stroke: var(--redundant); stroke-width: 2.25; stroke-dasharray: 4 3; marker-end: url(#arrow-redundant); }
+#arrow path { fill: var(--edge); }
+#arrow-up path { fill: var(--up); }
+#arrow-down path { fill: var(--down); }
+#arrow-add path { fill: var(--add); }
+#arrow-delete path { fill: var(--danger); }
+#arrow-redundant path { fill: var(--redundant); }
+/* Unsaved edits: these win over the highlight colors. */
+.edge.pending-add { stroke: var(--add); stroke-width: 2.25; stroke-dasharray: 7 4; marker-end: url(#arrow-add); }
+.edge.pending-delete { stroke: var(--danger); stroke-width: 2.25; stroke-dasharray: 2 4; marker-end: url(#arrow-delete); }
+.edge-hit { fill: none; stroke: transparent; stroke-width: 14; pointer-events: stroke; cursor: pointer; }
+.edge:has(+ .edge-hit:hover) { stroke-width: 3.5; opacity: 1; }
+#drag-layer { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
+#drag-line { fill: none; stroke: var(--add); stroke-width: 2.25; stroke-dasharray: 7 4; marker-end: url(#arrow-add); pointer-events: none; }
+
+.handle {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  margin-top: -7px;
+  border-radius: 50%;
+  border: 2px solid var(--add);
+  background: var(--surface);
+  opacity: 0;
+  cursor: crosshair;
+  transition: opacity .1s;
+}
+.card:hover .handle { opacity: 1; }
+.handle:hover { background: var(--add); }
+#viewport.linking, #viewport.linking .card { cursor: crosshair; }
+.card.drop-target { border-color: var(--add); box-shadow: 0 0 0 2px var(--add); }
+
+#changes { display: flex; align-items: center; gap: 8px; }
+#changes .note { color: var(--muted); }
+#changes .note b { color: var(--text); font-weight: 600; }
+#save { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 500; }
+
+.card {
+  position: absolute;
+  width: 248px;
+  height: 92px;
+  padding: 8px 11px 8px 14px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+  cursor: pointer;
+  transition: opacity .15s, border-color .15s, box-shadow .15s;
+}
+.card:hover { border-color: var(--border-strong); }
+.card[data-ms]::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--m); }
+.card.done[data-ms]::before { opacity: .45; }
+.card-ms { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 11.5px; }
+.card.external { border-style: dashed; background: var(--surface-2); }
+.card.done .card-title { color: var(--muted); }
+.card.canceled .card-title { text-decoration: line-through; }
+.card.up { border-color: var(--up); box-shadow: 0 0 0 1px var(--up); }
+.card.down { border-color: var(--down); box-shadow: 0 0 0 1px var(--down); }
+.card.selected { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+.card.dim { opacity: .22; }
+.card-top { display: flex; align-items: center; gap: 6px; min-width: 0; height: 18px; }
+.card-title {
+  font-weight: 500;
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.card-bottom { margin-top: auto; display: flex; align-items: center; gap: 6px; min-width: 0; }
+.card-meta {
+  flex: 1;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 11.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.card-prs { flex: none; display: flex; align-items: center; gap: 4px; }
+.pr {
+  display: inline-flex; align-items: center; gap: 3px;
+  padding: 0 5px; border: 1px solid var(--border); border-radius: 999px;
+  color: var(--pr); font-size: 11px; line-height: 13px; font-variant-numeric: tabular-nums;
+  text-decoration: none; white-space: nowrap; cursor: pointer;
+}
+.pr:hover { border-color: var(--pr); }
+.pr-icon { flex: none; width: 11px; height: 11px; fill: var(--pr); }
+.pr, .pr-row { --pr: var(--add); }
+.pr.draft, .pr-row.draft { --pr: var(--muted); }
+.card-prs .more { color: var(--muted); font-size: 11px; }
+.ident { flex: none; color: var(--muted); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ms-swatch { flex: none; width: 4px; height: 12px; border-radius: 2px; background: var(--m); }
+.ms-swatch.none { background: none; box-shadow: inset 0 0 0 1px var(--border-strong); }
+.count { color: color-mix(in srgb, var(--muted) 75%, transparent); font-variant-numeric: tabular-nums; }
+.pill { flex: none; padding: 0 6px; border-radius: 999px; font-size: 10.5px; line-height: 16px; white-space: nowrap; }
+.pill.blocked { color: var(--danger); background: color-mix(in srgb, var(--danger) 15%, transparent); font-weight: 600; }
+.pill.ext { flex: 0 1 auto; min-width: 0; max-width: 120px; overflow: hidden; text-overflow: ellipsis; color: var(--muted); border: 1px solid var(--border); }
+
+.state-dot { flex: none; width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--c, var(--muted)); }
+.state-dot.backlog { border-style: dotted; }
+.state-dot.started { background: conic-gradient(var(--c) 0 50%, transparent 0); }
+.state-dot.completed, .state-dot.canceled { background: var(--c); }
+
+.avatar {
+  position: relative;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 8.5px;
+  font-weight: 600;
+}
+.avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.avatar.empty { background: none; border: 1.5px dashed var(--border-strong); }
+
+.section-title {
+  position: absolute;
+  left: 0;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+#message {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  pointer-events: none;
+}
+#message.busy { background: color-mix(in srgb, var(--bg) 55%, transparent); }
+#message .box {
+  max-width: 520px;
+  padding: 14px 18px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: var(--muted);
+  pointer-events: auto;
+  user-select: text;
+}
+#message.error .box { color: var(--danger); }
+
+#legend {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  max-width: calc(100% - 24px);
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.legend-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
+.legend-label { font-weight: 600; }
+#legend span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+#legend svg { overflow: visible; }
+#legend .hint { color: color-mix(in srgb, var(--muted) 75%, transparent); }
+
+#details {
+  flex: none;
+  width: 360px;
+  overflow-y: auto;
+  padding: 14px 16px 24px;
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+}
+.details-head { display: flex; align-items: center; gap: 8px; }
+.details-head button { padding: 2px 8px; }
+#details h2 { margin: 10px 0 6px; font-size: 16px; line-height: 1.35; font-weight: 600; }
+.open-linear { color: var(--accent); text-decoration: none; font-weight: 500; }
+.open-linear:hover { text-decoration: underline; }
+#details dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 14px 0 4px; }
+#details dt { color: var(--muted); }
+#details dd { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
+.label { display: inline-flex; align-items: center; gap: 5px; padding: 0 7px; border: 1px solid var(--border); border-radius: 999px; font-size: 11.5px; line-height: 18px; }
+.label::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--c); }
+#details section { margin-top: 16px; }
+#details h3 { display: flex; align-items: center; gap: 6px; margin: 0 0 4px; color: var(--muted); font-size: 11.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+#details h3.up::before, #details h3.down::before { content: ""; width: 10px; height: 3px; border-radius: 2px; background: var(--up); }
+#details h3.down::before { background: var(--down); }
+#details ul { list-style: none; margin: 0; padding: 0; }
+#details li { display: flex; align-items: center; gap: 7px; min-width: 0; padding: 5px 6px; margin: 0 -6px; border-radius: 6px; cursor: pointer; }
+#details li:hover { background: var(--surface-2); }
+#details li .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#details li.done .t { color: var(--muted); }
+#details li:has(> .pr-row) { padding: 0; }
+.pr-row { flex: 1; display: flex; align-items: center; gap: 7px; min-width: 0; padding: 5px 6px; color: inherit; text-decoration: none; }
+.pr-row .pr-icon { width: 13px; height: 13px; }
+.pr-row .count { flex: none; white-space: nowrap; }
+
+@media (max-width: 760px) {
+  #search { width: 100%; }
+  #details { position: fixed; left: 0; right: 0; bottom: 0; width: auto; max-height: 60vh; border-left: 0; border-top: 1px solid var(--border); box-shadow: 0 -4px 16px rgb(0 0 0 / 20%); }
+}
+</style>
+</head>
+<body>
+<header>
+  <form id="picker" autocomplete="off">
+    <input id="project" type="text" placeholder="Pick a project, or paste its Linear URL" spellcheck="false"
+      role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="project-menu">
+    <div id="project-menu" role="listbox" hidden></div>
+    <button type="submit">Load</button>
+    <button type="button" id="refresh" title="Fetch the project again from Linear" disabled>Refresh</button>
+  </form>
+  <div id="stats"></div>
+</header>
+<div id="toolbar">
+  <input id="search" type="search" placeholder="Filter issues  ( / )">
+  <label><input type="checkbox" data-option="hideDone"> Hide done</label>
+  <label><input type="checkbox" data-option="hideCanceled"> Hide canceled</label>
+  <label><input type="checkbox" data-option="hideUnlinked"> Hide issues without links</label>
+  <label><input type="checkbox" data-option="subIssues"> Show sub-issues</label>
+  <label><input type="checkbox" data-option="related"> Show related &amp; duplicates</label>
+  <span class="grow"></span>
+  <button type="button" id="clean" hidden title="Mark every dependency that another chain of dependencies already implies for removal"></button>
+  <span id="changes" hidden>
+    <span class="note"></span>
+    <button type="button" id="discard">Discard</button>
+    <button type="button" id="save">Save to Linear</button>
+  </span>
+  <button id="fit" title="Fit to screen (F)">Fit</button>
+</div>
+<main>
+  <div id="viewport">
+    <div id="world">
+      <svg id="edges" aria-hidden="true">
+        <defs>
+          <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,1 L9,5 L0,9 z"/></marker>
+          <marker id="arrow-up" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,1 L9,5 L0,9 z"/></marker>
+          <marker id="arrow-down" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,1 L9,5 L0,9 z"/></marker>
+          <marker id="arrow-add" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,1 L9,5 L0,9 z"/></marker>
+          <marker id="arrow-delete" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,1 L9,5 L0,9 z"/></marker>
+          <marker id="arrow-redundant" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,1 L9,5 L0,9 z"/></marker>
+        </defs>
+        <g id="edge-paths"></g>
+      </svg>
+      <div id="nodes"></div>
+      <svg id="drag-layer" aria-hidden="true"><path id="drag-line"/></svg>
+    </div>
+    <div id="message" hidden><div class="box"></div></div>
+    <div id="legend" hidden></div>
+  </div>
+  <aside id="details" hidden></aside>
+</main>
+<script>
+const CARD_W = 248;
+const CARD_H = 92;
+const GAP = 16;
+const MIN_ZOOM = 0.05;
+const MAX_ZOOM = 2;
+const DONE_TYPES = new Set(['completed', 'canceled']);
+const STATE_ORDER = ['started', 'unstarted', 'backlog', 'triage', 'completed', 'canceled'];
+const PROJECT_STATUS_ORDER = ['started', 'planned', 'paused', 'backlog', 'completed', 'canceled'];
+const MILESTONE_COLORS = 8;  // --m1 … --m8; later milestones share --m-other
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+const $ = (selector) => document.querySelector(selector);
+const viewport = $('#viewport');
+const world = $('#world');
+const nodesEl = $('#nodes');
+const edgesSvg = $('#edges');
+const edgePaths = $('#edge-paths');
+const messageEl = $('#message');
+const legendEl = $('#legend');
+const details = $('#details');
+const projectInput = $('#project');
+const searchInput = $('#search');
+
+const store = {
+  get(key, fallback) {
+    try { return JSON.parse(localStorage.getItem(`linear-deps:${key}`)) ?? fallback; } catch { return fallback; }
+  },
+  set(key, value) {
+    try { localStorage.setItem(`linear-deps:${key}`, JSON.stringify(value)); } catch {}
+  },
+};
+
+const savedOptions = store.get('options', {});
+// Older versions saved one "hideDone" option for both done and canceled issues.
+// Copies it to "hideCanceled" so the saved choice still applies.
+if ('hideDone' in savedOptions) savedOptions.hideCanceled ??= savedOptions.hideDone;
+const options = { hideDone: false, hideCanceled: true, hideUnlinked: false, subIssues: false, related: false, ...savedOptions };
+
+let projects = [];          // from /api/projects: yours first, then by status and name
+let projectIdByLabel = new Map();
+let projectLabelById = new Map();
+let data = null;            // last payload from /api/project
+let issues = new Map();     // id -> issue, plus .rel (links by kind) and .openBlockers
+let baseLinks = [];         // links as they are in Linear: { kind, from, to, id? }
+let links = [];             // baseLinks plus unsaved edits, each with .pending = 'add' | 'delete' | null,
+                            // and .via = the issues of a longer chain that already implies it (redundant "blocks" links)
+let pending = { adds: [], deletes: new Set() };  // unsaved edits: new "blocks" links, relation ids to delete
+let milestones = [];        // milestones used by the project's issues, in Linear's order
+let milestoneIndex = new Map(); // milestone id -> position in `milestones`
+let cards = new Map();      // id -> card element currently on screen
+let shownEdges = [];        // [{ link, el }] currently on screen
+let worldSize = { w: 0, h: 0 };
+let selectedId = null;
+let query = '';
+let transform = { x: 0, y: 0, k: 1 };
+let loadToken = 0;
+
+// ---------- small helpers ----------
+
+// Replaces a node's children, flattening arrays and skipping null/false.
+function setChildren(node, ...children) {
+  node.replaceChildren(...children.flat(Infinity).filter((child) => child != null && child !== false));
+  return node;
+}
+
+function el(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(attrs)) {
+    if (value == null || value === false) continue;
+    if (key === 'class') node.className = value;
+    else if (key === 'style') for (const [prop, v] of Object.entries(value)) node.style.setProperty(prop, v);
+    else if (key.startsWith('on') && typeof value === 'function') node.addEventListener(key.slice(2), value);
+    else node.setAttribute(key, value === true ? '' : value);
+  }
+  return setChildren(node, children);
+}
+
+function svgEl(tag, attrs = {}) {
+  const node = document.createElementNS(SVG_NS, tag);
+  for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
+  return node;
+}
+
+const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+const isDone = (issue) => DONE_TYPES.has(issue.state.type);
+const safeUrl = (url) => (/^https:\/\//.test(url || '') ? url : '#');
+const byIdentifier = (a, b) => a.identifier.localeCompare(b.identifier, undefined, { numeric: true });
+const priorityRank = (priority) => (priority === 0 ? 5 : priority);
+const byWorkflow = (a, b) =>
+  STATE_ORDER.indexOf(a.state.type) - STATE_ORDER.indexOf(b.state.type) ||
+  priorityRank(a.priority) - priorityRank(b.priority) ||
+  byIdentifier(a, b);
+const formatDate = (day) => new Date(`${day}T00:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+const colorForMilestone = (index) => (index < MILESTONE_COLORS ? `var(--m${index + 1})` : 'var(--m-other)');
+// Issues from other projects carry their own project's milestones, which aren't color coded.
+const milestoneRank = (issue) => (issue.external || !issue.milestone ? undefined : milestoneIndex.get(issue.milestone.id));
+const milestoneColorOf = (issue) => (milestoneRank(issue) === undefined ? null : colorForMilestone(milestoneRank(issue)));
+const byMilestone = (a, b) => (milestoneRank(a) ?? Infinity) - (milestoneRank(b) ?? Infinity) || byWorkflow(a, b);
+const initials = (name) => name.split(/[\s.@_-]+/).filter(Boolean).map((part) => part[0]).join('').slice(0, 2).toUpperCase();
+
+function stateDot(state) {
+  return el('span', { class: `state-dot ${state.type}`, style: { '--c': state.color }, title: state.name });
+}
+
+function swatch(color) {
+  return el('span', { class: color ? 'ms-swatch' : 'ms-swatch none', style: color ? { '--m': color } : null });
+}
+
+const PR_ICON_PATH = 'M1.5 3.25a2.25 2.25 0 1 1 3 2.122v5.256a2.251 2.251 0 1 1-1.5 0V5.372A2.25 2.25 0 0 1 1.5 3.25Zm5.677-.177L9.573.677A.25.25 0 0 1 10 .854V2.5h1A2.5 2.5 0 0 1 13.5 5v5.628a2.251 2.251 0 1 1-1.5 0V5a1 1 0 0 0-1-1h-1v1.646a.25.25 0 0 1-.427.177L7.177 3.427a.25.25 0 0 1 0-.354ZM3.75 2.5a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5Zm0 9.5a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5Zm8.25.75a.75.75 0 1 1 1.5 0 .75.75 0 0 1-1.5 0Z';
+const PR_STATUS_LABELS = { draft: 'Draft', open: 'Open', inReview: 'In review', approved: 'Approved' };
+const MAX_CARD_PRS = 1;
+
+function prIcon() {
+  const icon = svgEl('svg', { class: 'pr-icon', viewBox: '0 0 16 16', 'aria-hidden': 'true' });
+  icon.append(svgEl('path', { d: PR_ICON_PATH }));
+  return icon;
+}
+
+const prStatus = (pr) => PR_STATUS_LABELS[pr.status] || pr.status || 'Open';
+const prName = (pr) => `${pr.repo ? pr.repo : ''}#${pr.number}`;
+
+// Shows the issue's open pull requests as small links, for the bottom right of a card.
+function cardPullRequests(issue) {
+  const prs = issue.pullRequests || [];
+  if (!prs.length) return null;
+  const shown = prs.slice(0, MAX_CARD_PRS);
+  const hidden = prs.length - shown.length;
+  return el('span', { class: 'card-prs' },
+    shown.map((pr) => el('a', {
+      class: `pr ${pr.status === 'draft' ? 'draft' : ''}`,
+      href: safeUrl(pr.url), target: '_blank', rel: 'noopener',
+      title: `${prName(pr)} · ${prStatus(pr)}\n${pr.title}`,
+    }, prIcon(), `#${pr.number}`)),
+    hidden ? el('span', { class: 'more', title: `${hidden} more open pull request${hidden > 1 ? 's' : ''}` }, `+${hidden}`) : null,
+  );
+}
+
+// Lists the issue's open pull requests in the details panel.
+function pullRequestList(issue) {
+  const prs = issue.pullRequests || [];
+  if (!prs.length) return null;
+  return el('section', {},
+    el('h3', {}, `Open pull requests · ${prs.length}`),
+    el('ul', {}, prs.map((pr) => el('li', {},
+      el('a', {
+        class: `pr-row ${pr.status === 'draft' ? 'draft' : ''}`,
+        href: safeUrl(pr.url), target: '_blank', rel: 'noopener',
+        title: `${prName(pr)} · ${prStatus(pr)}`,
+      }, prIcon(), el('span', { class: 'ident' }, prName(pr)), el('span', { class: 't' }, pr.title), el('span', { class: 'grow' }), el('span', { class: 'count' }, prStatus(pr))),
+    ))),
+  );
+}
+
+function avatar(user) {
+  if (!user) return el('span', { class: 'avatar empty', title: 'Unassigned' });
+  const node = el('span', { class: 'avatar', title: user.name }, initials(user.displayName || user.name));
+  if (user.avatarUrl) {
+    const img = el('img', { src: user.avatarUrl, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' });
+    img.addEventListener('error', () => img.remove());
+    node.append(img);
+  }
+  return node;
+}
+
+function showMessage(text, { error = false, busy = false } = {}) {
+  messageEl.hidden = !text;
+  messageEl.classList.toggle('error', error);
+  messageEl.classList.toggle('busy', busy);
+  messageEl.firstElementChild.textContent = text || '';
+}
+
+async function api(path) {
+  const response = await fetch(path);
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(body.error || `HTTP ${response.status}`);
+  return body;
+}
+
+// ---------- data ----------
+
+function ingest(payload) {
+  data = payload;
+  issues = new Map(payload.issues.map((issue) => [issue.id, { ...issue }]));
+  baseLinks = payload.relations
+    .filter((r) => issues.has(r.from) && issues.has(r.to))
+    .map((r) => ({ kind: r.type, from: r.from, to: r.to, id: r.id }));
+  for (const issue of issues.values()) {
+    if (issue.parentId && issues.has(issue.parentId)) baseLinks.push({ kind: 'parent', from: issue.parentId, to: issue.id });
+  }
+  rebuildLinks();
+  const used = new Map();
+  for (const issue of issues.values()) {
+    if (!issue.external && issue.milestone) used.set(issue.milestone.id, issue.milestone);
+  }
+  milestones = [...used.values()].sort((a, b) => a.sortOrder - b.sortOrder);
+  milestoneIndex = new Map(milestones.map((milestone, i) => [milestone.id, i]));
+}
+
+// Applies the unsaved edits on top of Linear's links. Badges and the details panel
+// describe the result as if the edits were saved; deleted links stay on screen, marked.
+function rebuildLinks() {
+  pending.adds = pending.adds.filter((a) => issues.has(a.from) && issues.has(a.to));
+  links = [
+    ...baseLinks.map((link) => ({ ...link, pending: link.id && pending.deletes.has(link.id) ? 'delete' : null })),
+    ...pending.adds.map((a) => ({ kind: 'blocks', from: a.from, to: a.to, pending: 'add' })),
+  ];
+  for (const issue of issues.values()) {
+    issue.rel = { blockedBy: [], blocks: [], children: [], related: [], duplicateOf: [], duplicatedBy: [] };
+  }
+  for (const { kind, from, to } of links.filter((link) => link.pending !== 'delete')) {
+    const a = issues.get(from).rel;
+    const b = issues.get(to).rel;
+    if (kind === 'blocks') { a.blocks.push(to); b.blockedBy.push(from); }
+    else if (kind === 'parent') a.children.push(to);
+    else if (kind === 'duplicate') { a.duplicateOf.push(to); b.duplicatedBy.push(from); }
+    else { a.related.push(to); b.related.push(from); }
+  }
+  for (const issue of issues.values()) {
+    issue.openBlockers = issue.rel.blockedBy.filter((id) => !isDone(issues.get(id))).length;
+  }
+  const active = activeBlockLinks();
+  for (const link of active) link.via = chainWithout(active, link);
+}
+
+const activeBlockLinks = () => links.filter((link) => link.kind === 'blocks' && link.pending !== 'delete');
+
+// Finds another chain of "blocks" links from link.from to link.to that doesn't use `link`.
+// Returns the issue ids in the middle of the shortest chain, or null when there is none.
+// Hidden issues count too: a done blocker still orders the work.
+function chainWithout(active, link) {
+  const cameFrom = new Map([[link.from, null]]);
+  const queue = [link.from];
+  while (queue.length) {
+    const id = queue.shift();
+    for (const next of active) {
+      if (next === link || next.from !== id || cameFrom.has(next.to)) continue;
+      cameFrom.set(next.to, id);
+      if (next.to === link.to) {
+        const middle = [];
+        for (let at = id; at !== link.from; at = cameFrom.get(at)) middle.unshift(at);
+        return middle;
+      }
+      queue.push(next.to);
+    }
+  }
+  return null;
+}
+
+// Marks redundant links for removal one at a time, checking again after each one.
+// Removing them all at once could break a chain when two links imply each other (cycles).
+function removeRedundantLinks() {
+  const active = activeBlockLinks();
+  for (const link of [...active]) {
+    if (!chainWithout(active, link)) continue;
+    active.splice(active.indexOf(link), 1);
+    if (link.pending === 'add') pending.adds = pending.adds.filter((a) => !(a.from === link.from && a.to === link.to));
+    else pending.deletes.add(link.id);
+  }
+  editsChanged();
+}
+
+const pendingCount = () => pending.adds.length + pending.deletes.size;
+
+function updateChangesBar() {
+  const count = pendingCount();
+  $('#changes').hidden = !count;
+  setChildren($('#changes .note'), el('b', {}, `${count} unsaved ${count === 1 ? 'change' : 'changes'}`), ' (not in Linear yet)');
+  const redundant = links.filter((link) => link.via).length;
+  $('#clean').hidden = !redundant;
+  $('#clean').textContent = `Remove ${redundant} redundant ${redundant === 1 ? 'link' : 'links'}`;
+}
+
+function editsChanged() {
+  rebuildLinks();
+  updateChangesBar();
+  render({ keepView: true });
+}
+
+function addLink(from, to) {
+  if (from === to) return;
+  const existing = baseLinks.find((l) => l.kind === 'blocks' && l.from === from && l.to === to);
+  if (existing) pending.deletes.delete(existing.id);  // re-adding a link marked for removal keeps it
+  else if (!pending.adds.some((a) => a.from === from && a.to === to)) pending.adds.push({ from, to });
+  editsChanged();
+}
+
+function toggleLink(link) {
+  if (link.pending === 'add') pending.adds = pending.adds.filter((a) => !(a.from === link.from && a.to === link.to));
+  else if (link.pending === 'delete') pending.deletes.delete(link.id);
+  else if (link.id) pending.deletes.add(link.id);
+  else return;  // sub-issue links come from the parent field, not a relation
+  editsChanged();
+}
+
+async function saveEdits() {
+  const changes = { create: pending.adds, delete: [...pending.deletes] };
+  $('#save').disabled = true;
+  showMessage('Saving to Linear…', { busy: true });
+  let result;
+  try {
+    const response = await fetch('api/relations', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(changes),
+    });
+    result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result.error || `HTTP ${response.status}`);
+  } catch (error) {
+    showMessage(`Could not save: ${error.message}`, { error: true });
+    return;
+  } finally {
+    $('#save').disabled = false;
+  }
+  // Whatever failed stays pending so it can be retried or discarded.
+  const failed = (op, match) => result.errors.some((e) => e.op === op && match(e));
+  pending = {
+    adds: pending.adds.filter((a) => failed('create', (e) => e.from === a.from && e.to === a.to)),
+    deletes: new Set([...pending.deletes].filter((id) => failed('delete', (e) => e.id === id))),
+  };
+  await loadProject(data.project.id, { keepView: true });
+  if (result.errors.length) {
+    const reasons = [...new Set(result.errors.map((e) => e.message))].join('; ');
+    showMessage(`${result.errors.length} of ${changes.create.length + changes.delete.length} changes failed and are still pending: ${reasons}`, { error: true });
+  }
+}
+
+function visibleGraph() {
+  const kinds = new Set(['blocks']);
+  if (options.subIssues) kinds.add('parent');
+  if (options.related) { kinds.add('related'); kinds.add('duplicate'); }
+  const shown = (issue) => !(options.hideDone && issue.state.type === 'completed')
+    && !(options.hideCanceled && issue.state.type === 'canceled');
+  const edges = links.filter((link) => {
+    const a = issues.get(link.from);
+    const b = issues.get(link.to);
+    return kinds.has(link.kind) && shown(a) && shown(b) && !(a.external && b.external);
+  });
+  const linked = new Set(edges.flatMap((link) => [link.from, link.to]));
+  const nodes = [...issues.values()].filter((issue) =>
+    shown(issue) && (linked.has(issue.id) || (!issue.external && !options.hideUnlinked)));
+  return { nodes, edges, linked };
+}
+
+const ELK_OPTIONS = {
+  'elk.algorithm': 'layered',
+  'elk.direction': 'RIGHT',
+  'elk.edgeRouting': 'ORTHOGONAL',
+  'elk.layered.thoroughness': '40',
+  'elk.layered.crossingMinimization.greedySwitch.type': 'TWO_SIDED',
+  'elk.layered.nodePlacement.strategy': 'NETWORK_SIMPLEX',
+  'elk.spacing.nodeNode': String(GAP),
+  'elk.layered.spacing.nodeNodeBetweenLayers': '72',
+  'elk.spacing.edgeEdge': '10',
+  'elk.layered.spacing.edgeEdgeBetweenLayers': '10',
+  'elk.layered.spacing.edgeNodeBetweenLayers': '18',
+};
+const elk = typeof ELK === 'undefined' ? null : new ELK();
+
+// Linked issues go through ELK's layered layout (blockers on the left, what they block on
+// the right); issues without links are laid out as a grid underneath.
+async function layout({ nodes, edges, linked }) {
+  const connected = nodes.filter((n) => linked.has(n.id)).sort(byIdentifier);
+  const unlinked = nodes.filter((n) => !linked.has(n.id)).sort(byMilestone);
+  const positions = new Map();
+  const routes = [];
+  let width = 0;
+  let height = 0;
+
+  if (connected.length) {
+    const result = await elk.layout({
+      id: 'root',
+      layoutOptions: ELK_OPTIONS,
+      children: connected.map((n) => ({ id: n.id, width: CARD_W, height: CARD_H })),
+      edges: edges.map((e, i) => ({ id: `e${i}`, sources: [e.from], targets: [e.to] })),
+    });
+    for (const child of result.children) positions.set(child.id, { x: child.x, y: child.y });
+    const routed = new Map(result.edges.map((e) => [e.id, e.sections[0]]));
+    edges.forEach((e, i) => {
+      const section = routed.get(`e${i}`);
+      routes.push([section.startPoint, ...(section.bendPoints || []), section.endPoint]);
+    });
+    ({ width, height } = result);
+  }
+
+  let unlinkedTop = null;
+  if (unlinked.length) {
+    const cols = Math.max(
+      Math.floor((width + GAP) / (CARD_W + GAP)),
+      Math.ceil(Math.sqrt(unlinked.length * 0.7)),
+      1,
+    );
+    unlinkedTop = connected.length ? height + 64 : 0;
+    const top = unlinkedTop + 26;
+    unlinked.forEach((n, i) => positions.set(n.id, {
+      x: (i % cols) * (CARD_W + GAP),
+      y: top + Math.floor(i / cols) * (CARD_H + GAP),
+    }));
+    width = Math.max(width, Math.min(cols, unlinked.length) * (CARD_W + GAP) - GAP);
+    height = top + Math.ceil(unlinked.length / cols) * (CARD_H + GAP) - GAP;
+  }
+  return { positions, routes, width, height, unlinkedTop, unlinkedCount: unlinked.length };
+}
+
+// ELK's orthogonal route, with rounded corners.
+function curve(points, radius = 10) {
+  const toward = (from, to, r) => {
+    const length = Math.hypot(to.x - from.x, to.y - from.y);
+    return length ? { x: from.x + ((to.x - from.x) * r) / length, y: from.y + ((to.y - from.y) * r) / length } : from;
+  };
+  let d = `M${points[0].x},${points[0].y}`;
+  for (let i = 1; i < points.length - 1; i++) {
+    const [prev, p, next] = [points[i - 1], points[i], points[i + 1]];
+    const r = Math.min(radius, Math.hypot(p.x - prev.x, p.y - prev.y) / 2, Math.hypot(next.x - p.x, next.y - p.y) / 2);
+    const a = toward(p, prev, r);
+    const b = toward(p, next, r);
+    d += ` L${a.x},${a.y} Q${p.x},${p.y} ${b.x},${b.y}`;
+  }
+  const last = points[points.length - 1];
+  return `${d} L${last.x},${last.y}`;
+}
+
+// ---------- rendering ----------
+
+function makeCard(issue) {
+  const meta = [
+    issue.state.name,
+    issue.priority ? issue.priorityLabel : null,
+    issue.estimate != null ? `${issue.estimate} pt` : null,
+    issue.assignee ? issue.assignee.displayName || issue.assignee.name : null,
+  ].filter(Boolean).join(' · ');
+  const classes = ['card', issue.state.type];
+  if (issue.external) classes.push('external');
+  if (isDone(issue)) classes.push('done');
+  const color = milestoneColorOf(issue);
+  return el('div', {
+    class: classes.join(' '),
+    'data-id': issue.id,
+    'data-ms': Boolean(color),
+    style: color ? { '--m': color } : null,
+    title: `${issue.identifier} ${issue.title}${color ? `\nMilestone: ${issue.milestone.name}` : ''}`,
+  },
+    el('div', { class: 'card-top' },
+      stateDot(issue.state),
+      el('span', { class: 'ident' }, issue.identifier),
+      issue.openBlockers && !isDone(issue)
+        ? el('span', { class: 'pill blocked', title: `${issue.openBlockers} unfinished blocker${issue.openBlockers > 1 ? 's' : ''}` }, 'Blocked')
+        : null,
+      color ? el('span', { class: 'card-ms' }, issue.milestone.name) : null,
+      issue.external ? el('span', { class: 'pill ext', title: 'Outside this project' }, issue.projectName || 'No project') : null,
+      el('span', { class: 'grow' }),
+      avatar(issue.assignee),
+    ),
+    el('div', { class: 'card-title' }, issue.title),
+    el('div', { class: 'card-bottom' }, el('span', { class: 'card-meta' }, meta), cardPullRequests(issue)),
+    el('span', { class: 'handle', title: 'Drag onto another issue: this issue blocks it' }),
+  );
+}
+
+let renderToken = 0;
+
+async function render({ keepView = false } = {}) {
+  const token = ++renderToken;
+  const graph = data ? visibleGraph() : null;
+  let placed = null;
+  if (graph) {
+    try {
+      placed = await layout(graph);
+    } catch (error) {
+      showMessage(`Layout failed: ${error.message || error}`, { error: true });
+      return;
+    }
+  }
+  if (token !== renderToken) return;  // a newer render started while this one was laying out
+
+  nodesEl.replaceChildren();
+  edgePaths.replaceChildren();
+  cards = new Map();
+  shownEdges = [];
+  renderStats();
+  renderLegend();
+  if (!data) {
+    worldSize = { w: 0, h: 0 };
+    renderDetails();
+    return;
+  }
+
+  edgesSvg.setAttribute('width', placed.width);
+  edgesSvg.setAttribute('height', placed.height);
+  graph.edges.forEach((link, i) => {
+    const d = curve(placed.routes[i]);
+    const path = svgEl('path', { d, class: `edge ${link.kind}${link.pending ? ` pending-${link.pending}` : ''}${link.via ? ' redundant' : ''}` });
+    edgePaths.append(path);
+    if (link.id || link.pending) {
+      const hit = svgEl('path', { d, class: 'edge-hit', 'data-index': i });
+      const name = `${issues.get(link.from).identifier} ${link.kind === 'blocks' ? 'blocks' : `${link.kind} to`} ${issues.get(link.to).identifier}`;
+      const tip = svgEl('title');
+      tip.textContent = {
+        add: `${name}: new, not saved yet. Click to undo.`,
+        delete: `${name}: will be removed when you save. Click to keep it.`,
+      }[link.pending] || `${name}. Click to remove.`;
+      if (link.via) {
+        const chain = [link.from, ...link.via, link.to].map((id) => issues.get(id).identifier).join(' → ');
+        tip.textContent += `\nRedundant: already implied by ${chain}.`;
+      }
+      hit.append(tip);
+      edgePaths.append(hit);
+    }
+    shownEdges.push({ link, el: path });
+  });
+  for (const issue of graph.nodes) {
+    const card = makeCard(issue);
+    const p = placed.positions.get(issue.id);
+    card.style.left = `${p.x}px`;
+    card.style.top = `${p.y}px`;
+    nodesEl.append(card);
+    cards.set(issue.id, card);
+  }
+  if (placed.unlinkedTop !== null) {
+    nodesEl.append(el('div', { class: 'section-title', style: { top: `${placed.unlinkedTop}px` } },
+      `No ${options.subIssues || options.related ? 'links' : 'dependencies'} · ${placed.unlinkedCount}`));
+  }
+  worldSize = { w: placed.width, h: placed.height };
+
+  if (!graph.nodes.length) {
+    showMessage(issues.size ? 'No issues match the current filters.' : 'This project has no issues.');
+  } else {
+    showMessage(null);
+  }
+  renderDetails();
+  applyHighlight();
+  if (!keepView) fit();
+}
+
+function renderStats() {
+  const stats = $('#stats');
+  if (!data) { stats.replaceChildren(); return; }
+  const own = [...issues.values()].filter((issue) => !issue.external);
+  const dependencies = baseLinks.filter((link) => link.kind === 'blocks').length;
+  const blocked = own.filter((issue) => !isDone(issue) && issue.openBlockers).length;
+  const open = own.filter((issue) => !isDone(issue)).length;
+  setChildren(stats,
+    el('a',{ href: safeUrl(data.project.url), target: '_blank', rel: 'noopener', title: 'Open the project in Linear' }, `${data.project.name} ↗`),
+    ` · ${own.length} issues (${open} open) · ${dependencies} ${dependencies === 1 ? 'dependency' : 'dependencies'}`,
+    blocked ? [' · ', el('span', { class: 'warn' }, `${blocked} blocked`)] : null,
+  );
+}
+
+function legendLine(kind, color) {
+  const line = svgEl('svg', { width: 26, height: 8 });
+  const path = svgEl('path', { d: 'M1,4 L23,4', class: `edge ${kind}` });
+  if (color) path.classList.add(color);
+  line.append(path);
+  return line;
+}
+
+function renderLegend() {
+  legendEl.hidden = !data;
+  if (!data) return;
+  const own = [...issues.values()].filter((issue) => !issue.external);
+  const count = (id) => own.filter((issue) => (issue.milestone?.id ?? null) === id).length;
+  const withoutMilestone = count(null);
+  setChildren(legendEl,
+    milestones.length ? el('div', { class: 'legend-row' },
+      el('span', { class: 'legend-label' }, 'Milestones'),
+      milestones.map((m, i) => el('span', { title: m.targetDate ? `Target date: ${formatDate(m.targetDate)}` : null },
+        swatch(colorForMilestone(i)), m.name, el('span', { class: 'count' }, count(m.id)))),
+      withoutMilestone ? el('span', {}, swatch(null), 'No milestone', el('span', { class: 'count' }, withoutMilestone)) : null,
+    ) : null,
+    el('div', { class: 'legend-row' },
+      el('span', {}, legendLine('blocks'), 'blocks'),
+      options.subIssues ? el('span', {}, legendLine('parent'), 'parent → sub-issue') : null,
+      options.related ? el('span', {}, legendLine('related'), 'related / duplicate') : null,
+      el('span', {}, legendLine('blocks', 'up'), 'blocking the selected issue'),
+      el('span', {}, legendLine('blocks', 'down'), 'waiting on it'),
+      pending.adds.length ? el('span', {}, legendLine('blocks', 'pending-add'), 'new, not saved') : null,
+      pending.deletes.size ? el('span', {}, legendLine('blocks', 'pending-delete'), 'removed, not saved') : null,
+      links.some((link) => link.via) ? el('span', {}, legendLine('blocks', 'redundant'), 'redundant, implied by a longer chain') : null,
+      el('span', { class: 'hint' }, 'Drag a card’s ● onto another to add a dependency · click a link to remove it'),
+      el('span', { class: 'hint' }, 'Scroll to zoom · drag to pan · double-click opens in Linear'),
+    ),
+  );
+}
+
+function issueList(title, ids, tone) {
+  const unique = [...new Set(ids)].map((id) => issues.get(id)).sort((a, b) => isDone(a) - isDone(b) || byIdentifier(a, b));
+  if (!unique.length) return null;
+  return el('section', {},
+    el('h3', { class: tone }, `${title} · ${unique.length}`),
+    el('ul', {}, unique.map((issue) => el('li', {
+      class: isDone(issue) ? 'done' : null,
+      title: `${issue.state.name}${issue.external ? ` · ${issue.projectName || 'No project'}` : ''}`,
+      onclick: () => select(issue.id, { center: true }),
+    }, stateDot(issue.state), el('span', { class: 'ident' }, issue.identifier), el('span', { class: 't' }, issue.title)))),
+  );
+}
+
+function renderDetails() {
+  const issue = selectedId ? issues.get(selectedId) : null;
+  details.hidden = !issue;
+  if (!issue) return;
+  const prop = (label, value) => [el('dt', {}, label), el('dd', {}, value)];
+  const r = issue.rel;
+  setChildren(details,
+    el('div', { class: 'details-head' },
+      stateDot(issue.state),
+      el('span', { class: 'ident' }, issue.identifier),
+      issue.external ? el('span', { class: 'pill ext', title: 'Outside this project' }, issue.projectName || 'No project') : null,
+      el('span', { class: 'grow' }),
+      el('button', { type: 'button', title: 'Close (Esc)', onclick: () => select(null) }, '✕'),
+    ),
+    el('h2', {}, issue.title),
+    el('a', { class: 'open-linear', href: safeUrl(issue.url), target: '_blank', rel: 'noopener' }, 'Open in Linear ↗'),
+    el('dl', {},
+      prop('Status', [stateDot(issue.state), issue.state.name]),
+      prop('Priority', issue.priority ? issue.priorityLabel : 'No priority'),
+      prop('Assignee', issue.assignee ? [avatar(issue.assignee), issue.assignee.name] : 'Unassigned'),
+      issue.estimate != null ? prop('Estimate', `${issue.estimate} pt`) : null,
+      issue.milestone ? prop('Milestone', [
+        milestoneColorOf(issue) ? swatch(milestoneColorOf(issue)) : null,
+        issue.milestone.name,
+        issue.milestone.targetDate ? el('span', { class: 'count' }, `· ${formatDate(issue.milestone.targetDate)}`) : null,
+      ]) : null,
+      issue.labels.length ? prop('Labels', issue.labels.map((l) => el('span', { class: 'label', style: { '--c': l.color } }, l.name))) : null,
+    ),
+    pullRequestList(issue),
+    issueList('Blocked by', r.blockedBy, 'up'),
+    issueList('Blocks', r.blocks, 'down'),
+    issueList('Parent', issue.parentId && issues.has(issue.parentId) ? [issue.parentId] : []),
+    issueList('Sub-issues', r.children),
+    issueList('Related', r.related),
+    issueList('Duplicate of', r.duplicateOf),
+    issueList('Duplicated by', r.duplicatedBy),
+  );
+}
+
+// ---------- highlighting ----------
+
+function matches(issue, q) {
+  return [issue.identifier, issue.title, issue.state.name, issue.assignee?.name, issue.assignee?.displayName, ...issue.labels.map((l) => l.name)]
+    .some((text) => text && text.toLowerCase().includes(q));
+}
+
+// Every issue reachable from `start` through blocking edges on screen, in one direction.
+function reachable(start, fromKey, toKey) {
+  const seen = new Set();
+  const stack = [start];
+  while (stack.length) {
+    const id = stack.pop();
+    for (const { link } of shownEdges) {
+      if (link.kind === 'blocks' && link.pending !== 'delete' && link[fromKey] === id && link[toKey] !== start && !seen.has(link[toKey])) {
+        seen.add(link[toKey]);
+        stack.push(link[toKey]);
+      }
+    }
+  }
+  return seen;
+}
+
+function applyHighlight() {
+  const q = query.trim().toLowerCase();
+  const selected = selectedId && cards.has(selectedId) ? selectedId : null;
+  let lit = null;
+  let up = new Set();
+  let down = new Set();
+  if (q) {
+    lit = new Set([...cards.keys()].filter((id) => matches(issues.get(id), q)));
+  } else if (selected) {
+    up = reachable(selected, 'to', 'from');
+    down = reachable(selected, 'from', 'to');
+    lit = new Set([selected, ...up, ...down]);
+    for (const { link } of shownEdges) {
+      if (link.from === selected) lit.add(link.to);
+      if (link.to === selected) lit.add(link.from);
+    }
+  }
+  for (const [id, card] of cards) {
+    card.classList.toggle('dim', Boolean(lit) && !lit.has(id));
+    card.classList.toggle('selected', id === selected);
+    card.classList.toggle('up', up.has(id));
+    card.classList.toggle('down', down.has(id));
+  }
+  const inUp = (id) => id === selected || up.has(id);
+  const inDown = (id) => id === selected || down.has(id);
+  for (const { link, el: path } of shownEdges) {
+    const isUp = Boolean(selected) && link.kind === 'blocks' && inUp(link.from) && inUp(link.to);
+    const isDown = Boolean(selected) && link.kind === 'blocks' && inDown(link.from) && inDown(link.to);
+    const near = Boolean(selected) && !isUp && !isDown && (link.from === selected || link.to === selected);
+    const keep = q ? lit.has(link.from) && lit.has(link.to) : !selected || isUp || isDown || near;
+    path.classList.toggle('up', isUp);
+    path.classList.toggle('down', isDown);
+    path.classList.toggle('near', near);
+    path.classList.toggle('dim', !keep);
+  }
+}
+
+function select(id, { center = false } = {}) {
+  selectedId = id;
+  if (id && query) {
+    query = '';
+    searchInput.value = '';
+  }
+  renderDetails();
+  applyHighlight();
+  if (center && id && cards.has(id)) centerOn(id);
+}
+
+// ---------- pan & zoom ----------
+
+function applyTransform({ animate = false } = {}) {
+  world.classList.toggle('animate', animate);
+  world.style.transform = `translate(${transform.x}px, ${transform.y}px) scale(${transform.k})`;
+}
+
+function fit() {
+  if (!worldSize.w) return;
+  const pad = 32;
+  const vw = viewport.clientWidth;
+  const vh = viewport.clientHeight - (legendEl.hidden ? 0 : legendEl.offsetHeight + 12);
+  const k = clamp(Math.min((vw - 2 * pad) / worldSize.w, (vh - 2 * pad) / worldSize.h), MIN_ZOOM, 1);
+  transform = { k, x: (vw - worldSize.w * k) / 2, y: Math.max(pad, (vh - worldSize.h * k) / 2) };
+  applyTransform();
+}
+
+function centerOn(id) {
+  const card = cards.get(id);
+  const k = Math.max(transform.k, 0.8);
+  transform = {
+    k,
+    x: viewport.clientWidth / 2 - (card.offsetLeft + CARD_W / 2) * k,
+    y: viewport.clientHeight / 2 - (card.offsetTop + CARD_H / 2) * k,
+  };
+  applyTransform({ animate: true });
+}
+
+viewport.addEventListener('wheel', (event) => {
+  event.preventDefault();
+  const rect = viewport.getBoundingClientRect();
+  const px = event.clientX - rect.left;
+  const py = event.clientY - rect.top;
+  const delta = event.deltaMode === 1 ? event.deltaY * 16 : event.deltaY;
+  const k = clamp(transform.k * Math.exp(-delta * 0.0015), MIN_ZOOM, MAX_ZOOM);
+  transform = { k, x: px - (px - transform.x) * (k / transform.k), y: py - (py - transform.y) * (k / transform.k) };
+  applyTransform();
+}, { passive: false });
+
+viewport.addEventListener('pointerdown', (event) => {
+  if (event.button !== 0 || event.target.closest('#legend, #message .box, a')) return;
+  const handle = event.target.closest('.handle');
+  if (handle) {
+    dragLink(handle.closest('.card').dataset.id);
+    return;
+  }
+  const start = { x: event.clientX, y: event.clientY, tx: transform.x, ty: transform.y };
+  const card = event.target.closest('.card');
+  const edgeHit = event.target.closest('.edge-hit');
+  let moved = false;
+  const move = (e) => {
+    const dx = e.clientX - start.x;
+    const dy = e.clientY - start.y;
+    if (!moved && Math.hypot(dx, dy) < 4) return;
+    moved = true;
+    viewport.classList.add('panning');
+    transform = { ...transform, x: start.tx + dx, y: start.ty + dy };
+    applyTransform();
+  };
+  const end = (e) => {
+    window.removeEventListener('pointermove', move);
+    window.removeEventListener('pointerup', end);
+    window.removeEventListener('pointercancel', end);
+    viewport.classList.remove('panning');
+    if (moved || e.type === 'pointercancel') return;
+    if (edgeHit) toggleLink(shownEdges[Number(edgeHit.dataset.index)].link);
+    else if (card && (e.ctrlKey || e.metaKey)) window.open(safeUrl(issues.get(card.dataset.id).url), '_blank', 'noopener');
+    else select(card ? card.dataset.id : null);
+  };
+  window.addEventListener('pointermove', move);
+  window.addEventListener('pointerup', end);
+  window.addEventListener('pointercancel', end);
+});
+
+// Draws a dashed arrow from a card's handle to the pointer; dropping it on another card
+// records "this issue blocks that one" as an unsaved edit. Escape cancels.
+function dragLink(fromId) {
+  const source = cards.get(fromId);
+  const start = { x: source.offsetLeft + CARD_W, y: source.offsetTop + CARD_H / 2 };
+  const line = $('#drag-line');
+  let target = null;
+  viewport.classList.add('linking');
+  const move = (e) => {
+    const rect = viewport.getBoundingClientRect();
+    const x = (e.clientX - rect.left - transform.x) / transform.k;
+    const y = (e.clientY - rect.top - transform.y) / transform.k;
+    line.setAttribute('d', `M${start.x},${start.y} L${x},${y}`);
+    const over = document.elementFromPoint(e.clientX, e.clientY)?.closest('.card');
+    const next = over && over.dataset.id !== fromId ? over : null;
+    if (next !== target) {
+      target?.classList.remove('drop-target');
+      target = next;
+      target?.classList.add('drop-target');
+    }
+  };
+  const finish = (commit) => {
+    window.removeEventListener('pointermove', move);
+    window.removeEventListener('pointerup', drop);
+    window.removeEventListener('keydown', cancel, true);
+    viewport.classList.remove('linking');
+    line.removeAttribute('d');
+    target?.classList.remove('drop-target');
+    if (commit && target) addLink(fromId, target.dataset.id);
+  };
+  const drop = () => finish(true);
+  const cancel = (e) => {
+    if (e.key === 'Escape') { e.stopPropagation(); finish(false); }
+  };
+  window.addEventListener('pointermove', move);
+  window.addEventListener('pointerup', drop);
+  window.addEventListener('keydown', cancel, true);
+}
+
+viewport.addEventListener('dblclick', (event) => {
+  if (event.target.closest('a')) return;
+  const card = event.target.closest('.card');
+  if (card) window.open(safeUrl(issues.get(card.dataset.id).url), '_blank', 'noopener');
+});
+
+// ---------- loading ----------
+
+function syncProjectInput() {
+  if (data && document.activeElement !== projectInput) {
+    projectInput.value = projectLabelById.get(data.project.id) || data.project.name;
+  }
+}
+
+async function loadProjects() {
+  try {
+    projects = await api('api/projects');
+  } catch (error) {
+    if (!data) showMessage(`Could not list projects: ${error.message}`, { error: true });
+    return;
+  }
+  const rank = (p) => PROJECT_STATUS_ORDER.indexOf(p.status.type);
+  projects.sort((a, b) => b.mine - a.mine || rank(a) - rank(b) || a.name.localeCompare(b.name));
+  const nameCount = new Map();
+  for (const p of projects) nameCount.set(p.name, (nameCount.get(p.name) || 0) + 1);
+  projectIdByLabel = new Map();
+  projectLabelById = new Map();
+  for (const p of projects) {
+    let label = nameCount.get(p.name) > 1 && p.teams.length ? `${p.name} (${p.teams.join(', ')})` : p.name;
+    if (projectIdByLabel.has(label)) label = `${label} [${p.slugId}]`;
+    projectIdByLabel.set(label, p.id);
+    projectLabelById.set(p.id, label);
+  }
+  syncProjectInput();
+  if (!projectMenu.hidden) renderProjectMenu();
+}
+
+// ---------- project menu ----------
+
+const projectMenu = $('#project-menu');
+let menuOptions = [];  // projects shown in the menu, in order
+let menuActive = -1;   // index in menuOptions picked by the arrow keys
+
+// Shows the projects that match every word typed. Shows all of them while the input
+// still holds the current project's name, so the menu doesn't open filtered to one row.
+function renderProjectMenu() {
+  const value = projectInput.value.trim();
+  const showAll = !value || (data && value === projectLabelById.get(data.project.id));
+  const words = showAll ? [] : value.toLowerCase().split(/\s+/);
+  const text = (p) => [projectLabelById.get(p.id), p.status.name, p.lead, ...p.teams].join(' ').toLowerCase();
+  menuOptions = projects.filter((p) => words.every((word) => text(p).includes(word)));
+  menuActive = clamp(menuActive, -1, menuOptions.length - 1);
+  const option = (p, i) => el('div', {
+    class: ['option', i === menuActive && 'active', data?.project.id === p.id && 'current'].filter(Boolean).join(' '),
+    role: 'option',
+    'data-index': i,
+  },
+    el('div', { class: 'name' }, projectLabelById.get(p.id)),
+    el('div', { class: 'sub' },
+      el('span', { class: 'state-dot', style: { '--c': p.status.color }, title: p.status.name }),
+      [p.status.name, p.teams.join(', '), p.lead && `Lead: ${p.lead}`].filter(Boolean).join(' · ')),
+  );
+  const firstOther = menuOptions.findIndex((p) => !p.mine);
+  const mineCount = firstOther === -1 ? menuOptions.length : firstOther;
+  setChildren(projectMenu,
+    mineCount ? [el('h4', {}, 'Your projects'), menuOptions.slice(0, mineCount).map(option)] : null,
+    mineCount < menuOptions.length
+      ? [mineCount ? el('h4', {}, 'Other projects') : null, menuOptions.slice(mineCount).map((p, i) => option(p, mineCount + i))]
+      : null,
+    menuOptions.length ? null : el('div', { class: 'empty' }, projects.length ? 'No project matches. Press Enter to load it by URL or ID.' : 'Loading projects…'),
+  );
+  projectMenu.querySelector('.option.active')?.scrollIntoView({ block: 'nearest' });
+}
+
+function openProjectMenu() {
+  projectMenu.hidden = false;
+  projectInput.setAttribute('aria-expanded', 'true');
+  renderProjectMenu();
+}
+
+function closeProjectMenu() {
+  projectMenu.hidden = true;
+  projectInput.setAttribute('aria-expanded', 'false');
+  menuActive = -1;
+}
+
+function pickProject(p) {
+  closeProjectMenu();
+  projectInput.blur();
+  syncProjectInput();
+  if (data?.project.id !== p.id) loadProject(p.id);
+}
+
+async function loadProject(ref, { keepView = false } = {}) {
+  if (!keepView && pendingCount() && !confirm('You have unsaved link changes. Discard them?')) return;
+  const token = ++loadToken;
+  showMessage('Fetching issues from Linear…', { busy: true });
+  $('#refresh').disabled = true;
+  let payload;
+  try {
+    payload = await api(`api/project?ref=${encodeURIComponent(ref)}`);
+  } catch (error) {
+    if (token !== loadToken) return;
+    if (ref === store.get('lastProject')) store.set('lastProject', null);  // don't retry it on every visit
+    data = null;
+    selectedId = null;
+    render();
+    showMessage(`Could not load the project: ${error.message}`, { error: true });
+    return;
+  }
+  if (token !== loadToken) return;
+  const sameProject = data && data.project.id === payload.project.id;
+  if (!sameProject || !keepView) pending = { adds: [], deletes: new Set() };
+  ingest(payload);
+  updateChangesBar();
+  if (!(keepView && sameProject && issues.has(selectedId))) selectedId = null;
+  if (!keepView) {
+    query = '';
+    searchInput.value = '';
+  }
+  history.replaceState(null, '', `#${payload.project.slugId}`);
+  store.set('lastProject', payload.project.slugId);
+  document.title = `${payload.project.name} · Linear dependencies`;
+  $('#refresh').disabled = false;
+  syncProjectInput();
+  await render({ keepView: keepView && sameProject });
+}
+
+// ---------- wiring ----------
+
+// A project label, a unique part of a project name, or anything the server understands (ID, slug, URL).
+function resolveProjectInput(value) {
+  if (projectIdByLabel.has(value)) return projectIdByLabel.get(value);
+  const lower = value.toLowerCase();
+  const hits = [...projectIdByLabel].filter(([label]) => label.toLowerCase().includes(lower));
+  return hits.length === 1 ? hits[0][1] : value;
+}
+
+$('#picker').addEventListener('submit', (event) => {
+  event.preventDefault();
+  if (menuActive >= 0) { pickProject(menuOptions[menuActive]); return; }
+  const value = projectInput.value.trim();
+  closeProjectMenu();
+  if (value) {
+    loadProject(resolveProjectInput(value));
+    projectInput.blur();
+  }
+});
+
+projectInput.addEventListener('focus', () => {
+  projectInput.select();
+  openProjectMenu();
+});
+projectInput.addEventListener('input', () => {
+  menuActive = projectInput.value.trim() ? 0 : -1;
+  openProjectMenu();
+});
+projectInput.addEventListener('blur', () => {
+  closeProjectMenu();
+  syncProjectInput();
+});
+projectInput.addEventListener('keydown', (event) => {
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    event.preventDefault();
+    if (projectMenu.hidden) openProjectMenu();
+    const step = event.key === 'ArrowDown' ? 1 : -1;
+    menuActive = clamp(menuActive + step, 0, menuOptions.length - 1);
+    renderProjectMenu();
+  } else if (event.key === 'Escape') {
+    closeProjectMenu();
+    projectInput.blur();
+  }
+});
+// Picks on mousedown, and keeps the focus in the input so its blur doesn't close the menu first.
+projectMenu.addEventListener('mousedown', (event) => {
+  event.preventDefault();
+  const option = event.target.closest('.option');
+  if (option) pickProject(menuOptions[Number(option.dataset.index)]);
+});
+projectMenu.addEventListener('mousemove', (event) => {
+  const option = event.target.closest('.option');
+  if (!option || Number(option.dataset.index) === menuActive) return;
+  projectMenu.querySelector('.option.active')?.classList.remove('active');
+  option.classList.add('active');
+  menuActive = Number(option.dataset.index);
+});
+
+$('#refresh').addEventListener('click', () => data && loadProject(data.project.id, { keepView: true }));
+$('#fit').addEventListener('click', fit);
+$('#save').addEventListener('click', saveEdits);
+$('#clean').addEventListener('click', removeRedundantLinks);
+$('#discard').addEventListener('click', () => {
+  pending = { adds: [], deletes: new Set() };
+  editsChanged();
+});
+messageEl.addEventListener('click', () => messageEl.classList.contains('error') && data && showMessage(null));
+window.addEventListener('beforeunload', (event) => {
+  if (pendingCount()) event.preventDefault();
+});
+
+for (const input of document.querySelectorAll('[data-option]')) {
+  const key = input.dataset.option;
+  input.checked = Boolean(options[key]);
+  input.addEventListener('change', () => {
+    options[key] = input.checked;
+    store.set('options', options);
+    render();
+  });
+}
+
+searchInput.addEventListener('input', () => {
+  query = searchInput.value;
+  applyHighlight();
+});
+searchInput.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') {
+    const q = query.trim().toLowerCase();
+    const first = [...cards.keys()].map((id) => issues.get(id)).filter((issue) => q && matches(issue, q)).sort(byIdentifier)[0];
+    if (first) select(first.id, { center: true });
+  } else if (event.key === 'Escape') {
+    query = '';
+    searchInput.value = '';
+    applyHighlight();
+    searchInput.blur();
+  }
+});
+
+document.addEventListener('keydown', (event) => {
+  if (event.target.closest('input, textarea') || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (event.key === '/') { event.preventDefault(); searchInput.focus(); }
+  else if (event.key === 'Escape') select(null);
+  else if (event.key === 'f') fit();
+});
+
+window.addEventListener('hashchange', () => {
+  const ref = decodeURIComponent(location.hash.slice(1));
+  if (ref && (!data || ref !== data.project.slugId)) loadProject(ref);
+});
+
+if (!elk) {
+  showMessage('Could not load the layout library from cdn.jsdelivr.net. Check your connection and reload.', { error: true });
+} else {
+  // The URL's project wins; otherwise reopens the project from the last visit.
+  const initial = decodeURIComponent(location.hash.slice(1)) || store.get('lastProject', '');
+  if (initial) loadProject(initial);
+  else showMessage('Pick a project above to see its issues and how they depend on each other.');
+  loadProjects();
+}
+</script>
+</body>
+</html>

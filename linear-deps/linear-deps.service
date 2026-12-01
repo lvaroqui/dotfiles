@@ -1,0 +1,14 @@
+[Unit]
+Description=linear-deps, a viewer for the dependencies between Linear issues
+Documentation=file://%h/.dotfiles/linear-deps/server.py
+
+[Service]
+Type=simple
+# run.sh reads the Linear API key from the dotfiles' .env.
+# Caddy serves the app on http://localhost/linear-deps/, so the server also accepts "localhost".
+ExecStart=%h/.dotfiles/linear-deps/run.sh --no-browser --allow-host localhost
+Restart=on-failure
+RestartSec=5s
+
+[Install]
+WantedBy=default.target

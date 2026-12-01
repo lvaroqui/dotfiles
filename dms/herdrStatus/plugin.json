@@ -1,0 +1,14 @@
+{
+    "id": "herdrStatus",
+    "name": "Herdr Agents",
+    "description": "Show which herdr agents are blocked, done or working",
+    "version": "0.1.0",
+    "author": "luc",
+    "icon": "smart_toy",
+    "type": "widget",
+    "component": "./HerdrStatusWidget.qml",
+    "permissions": [
+        "settings_read",
+        "process"
+    ]
+}

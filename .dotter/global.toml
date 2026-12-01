@@ -1,38 +1,84 @@
-[default]
-depends = ["git", "niri", "fish", "alacritty", "logseq"]
+# Each machine picks "home" or "work" in its .dotter/local.toml:
+#   packages = ["home"]
 
-[wezterm.files]
-"wezterm.lua" = { target = "~/.wezterm.lua", type = "symbolic" }
+[settings]
+default_target_type = "automatic"
 
-[oh-my-posh.files]
-"oh-my-posh.yaml" = { target = "~/.oh-my-posh.yaml", type = "symbolic" }
+# Machine profiles
 
-[starship.files]
-"starship.toml" = { target = "~/.config/starship.toml", type = "symbolic" }
+[home]
+depends = ["zsh", "git", "ghostty", "niri", "dms", "logseq"]
 
-[git.files]
-gitconfig = "~/.gitconfig"
+[work]
+depends = ["zsh", "git", "git-signing", "ghostty", "niri", "dms", "bin", "herdr", "claude", "services", "codspeed"]
 
-[i3.files]
-"i3/blocks/config" = "~/.config/i3blocks/config"
-i3 = "~/.i3"
+# Flags with no files: templates check them with dotter.packages.<name>
 
-[niri.files]
-"niri/config.kdl" = "~/.config/niri/config.kdl"
-"systemd/user/gnome-polkit.service" = "~/.config/systemd/user/gnome-polkit.service"
+[git-signing]
+
+# CodSpeed-specific config: shell helpers in zshrc, and the worktree launcher
+[codspeed.files]
+"dms/worktreeLauncher" = "~/.config/DankMaterialShell/plugins/worktreeLauncher"
+
+# Shell
 
 [zsh.files]
-"zsh/zshrc" = { target = "~/.zshrc", type = "template" }
+"zshrc" = { target = "~/.zshrc", type = "template" }
+"starship.toml" = { target = "~/.config/starship.toml", type = "symbolic" }
 
 [fish.files]
 "fish/config.fish" = "~/.config/fish/config.fish"
 "fish/fish_plugins" = "~/.config/fish/fish_plugins"
 
-[alacritty.files]
-"alacritty.toml" = "~/.config/alacritty/alacritty.toml"
+# Git
+
+[git.files]
+"gitconfig" = { target = "~/.gitconfig", type = "template" }
+"gitignore_global" = "~/.gitignore_global"
+
+# Terminals
+
+[ghostty.files]
+"ghostty.conf" = "~/.config/ghostty/config"
+
+[wezterm.files]
+"wezterm.lua" = { target = "~/.wezterm.lua", type = "symbolic" }
+
+[herdr.files]
+"herdr.toml" = "~/.config/herdr/config.toml"
+"bin/herdr-fork-claude" = "~/.local/bin/herdr-fork-claude"
+
+# Desktop
+
+[niri.files]
+"niri/config.kdl" = { target = "~/.config/niri/config.kdl", type = "template" }
+"systemd/user/gnome-polkit.service" = "~/.config/systemd/user/gnome-polkit.service"
+
+[dms.files]
+"dms/herdrStatus" = "~/.config/DankMaterialShell/plugins/herdrStatus"
+"dms/memoryHogs" = "~/.config/DankMaterialShell/plugins/memoryHogs"
+"dms/vmStatus" = "~/.config/DankMaterialShell/plugins/vmStatus"
 
 [picom.files]
 "picom.conf" = "~/.config/picom.conf"
 
+# Apps
+
 [logseq.files]
 "logseq/Preferences" = { target = "~/.config/Logseq/Preferences", type = "symbolic" }
+
+[bin.files]
+"bin/vscode-quickopen" = "~/.local/bin/vscode-quickopen"
+
+[claude.files]
+"CLAUDE.md" = "~/.claude/CLAUDE.md"
+"claude-settings.json" = { target = "~/.claude/settings.json", type = "template" }
+"claude-commands" = "~/.claude/commands"
+"claude-skills/qemu-vm" = "~/.claude/skills/qemu-vm"
+
+# Local services on http://localhost (see caddy/Caddyfile)
+[services.files]
+"caddy/Caddyfile" = "~/.config/caddy/Caddyfile"
+"caddy/site" = "~/.config/caddy/site"
+"caddy/caddy.service" = "~/.config/systemd/user/caddy.service"
+"linear-deps/linear-deps.service" = "~/.config/systemd/user/linear-deps.service"

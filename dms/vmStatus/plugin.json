@@ -1,0 +1,14 @@
+{
+    "id": "vmStatus",
+    "name": "Claude VMs",
+    "description": "Show the QEMU sandbox VMs of the qemu-vm Claude skill, open a shell in them or stop them",
+    "version": "0.1.0",
+    "author": "luc",
+    "icon": "computer",
+    "type": "widget",
+    "component": "./VmStatusWidget.qml",
+    "permissions": [
+        "settings_read",
+        "process"
+    ]
+}

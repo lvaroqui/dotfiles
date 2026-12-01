@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Forks the Claude Code session of a Herdr pane into a new Herdr workspace.
+# The fork starts in the same directory, with a new session ID.
+#
+# Usage: herdr-fork-claude [--no-focus] [pane-id]
+# Without a pane ID, it uses the calling pane ($HERDR_PANE_ID), or the
+# focused pane when it runs from a Herdr key binding.
+set -euo pipefail
+
+focus=--focus
+if [ "${1:-}" = "--no-focus" ]; then
+  focus=--no-focus
+  shift
+fi
+
+fail() {
+  echo "herdr-fork-claude: $1" >&2
+  herdr notification show "Fork failed" --body "$1" >/dev/null 2>&1 || true
+  exit 1
+}
+
+if [ -n "${1:-}" ]; then
+  pane=$(herdr pane current --pane "$1")
+elif [ -n "${HERDR_PANE_ID:-}" ]; then
+  pane=$(herdr pane current --current)
+else
+  pane=$(herdr pane current)
+fi
+
+field() { jq -r ".result.pane.$1 // empty" <<<"$pane"; }
+agent=$(field agent)
+session=$(field agent_session.value)
+cwd=$(field foreground_cwd)
+[ -n "$cwd" ] || cwd=$(field cwd)
+title=$(field terminal_title_stripped)
+
+[ "$agent" = claude ] || fail "the pane does not run Claude Code"
+[ -n "$session" ] || fail "Herdr does not know the Claude session ID yet"
+
+workspace=$(herdr workspace create --cwd "$cwd" --label "${title:-claude} (fork)" "$focus")
+root=$(jq -r '.result.root_pane.pane_id' <<<"$workspace")
+
+herdr pane run "$root" "claude --resume $(printf %q "$session") --fork-session" >/dev/null
+echo "Forked session $session into workspace $(jq -r '.result.workspace.workspace_id' <<<"$workspace")"

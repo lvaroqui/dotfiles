@@ -1,0 +1,340 @@
+#!/usr/bin/env bash
+# Runs a local Ubuntu VM with QEMU/KVM and executes commands in it over SSH.
+# Each VM keeps its changes in a qcow2 overlay on top of a cached cloud image.
+set -euo pipefail
+
+RELEASE="${VM_RELEASE:-noble}"
+MEM="${VM_MEM:-4G}"
+CPUS="${VM_CPUS:-4}"
+DISK_SIZE="${VM_DISK:-20G}"
+NAME="${VM_NAME:-default}"
+SSH_USER=claude
+BOOT_TIMEOUT=180
+
+CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/claude-vm"
+STATE_ROOT="${XDG_STATE_HOME:-$HOME/.local/state}/claude-vm"
+
+usage() {
+  cat <<EOF
+Usage: vm [-n NAME] <command> [args]
+
+Commands:
+  up [--offline]          Create the VM if needed and start it. Waits until SSH and cloud-init are ready.
+                          --offline blocks all guest network access except the SSH port forward.
+  exec ["<command>"]      Runs the command in the guest with bash (args are joined with spaces).
+                          Without a command, opens an interactive shell.
+  push <host-path>... <guest-path>
+                          Copies files or directories from the host into the guest.
+  pull <guest-path> <host-path>
+                          Copies a file or directory from the guest to the host.
+  status                  Shows whether the VM runs, and how to reach it.
+  list [--json]           Lists all VMs (--json is used by the DMS bar widget).
+  console                 Prints the end of the serial console log (useful when boot fails).
+  down                    Shuts the VM down. The disk keeps its changes.
+  reset [--offline]       Deletes the VM disk and starts a fresh VM.
+  destroy                 Stops the VM and deletes all its files.
+
+Options:
+  -n NAME                 Selects the VM (default: "default", or \$VM_NAME).
+
+Environment: VM_RELEASE (Ubuntu codename, default noble), VM_MEM (4G), VM_CPUS (4), VM_DISK (20G).
+These apply when the VM is created or started.
+EOF
+}
+
+die() { echo "vm: $*" >&2; exit 1; }
+log() { echo "vm: $*" >&2; }
+
+while getopts ":n:h" opt; do
+  case "$opt" in
+    n) NAME="$OPTARG" ;;
+    h) usage; exit 0 ;;
+    *) usage >&2; exit 2 ;;
+  esac
+done
+shift $((OPTIND - 1))
+
+[[ "$NAME" =~ ^[A-Za-z0-9_-]+$ ]] || die "invalid VM name: $NAME"
+
+DIR="$STATE_ROOT/$NAME"
+DISK="$DIR/disk.qcow2"
+KEY="$DIR/id_ed25519"
+SEED="$DIR/seed.iso"
+PIDFILE="$DIR/qemu.pid"
+PORTFILE="$DIR/ssh-port"
+CONSOLE="$DIR/console.log"
+RUNFILE="$DIR/run.json"
+
+check_deps() {
+  local missing=()
+  for bin in qemu-system-x86_64 qemu-img xorriso ssh scp ssh-keygen curl python3; do
+    command -v "$bin" >/dev/null || missing+=("$bin")
+  done
+  if ((${#missing[@]})); then
+    die "missing tools: ${missing[*]} (install them with: sudo pacman -S qemu-base libisoburn)"
+  fi
+  [[ -w /dev/kvm ]] || die "/dev/kvm is not writable by this user"
+}
+
+is_running() {
+  [[ -f "$PIDFILE" ]] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null
+}
+
+require_running() {
+  is_running || die "VM '$NAME' is not running (start it with: vm -n $NAME up)"
+}
+
+ssh_opts() {
+  SSH_OPTS=(
+    -i "$KEY"
+    -o StrictHostKeyChecking=no
+    -o UserKnownHostsFile=/dev/null
+    -o LogLevel=ERROR
+    -o BatchMode=yes
+    -o IdentitiesOnly=yes
+  )
+}
+
+# Downloads the Ubuntu cloud image once and checks its SHA256 sum.
+base_image() {
+  local file="$RELEASE-server-cloudimg-amd64.img"
+  local base_url="https://cloud-images.ubuntu.com/$RELEASE/current"
+  local path="$CACHE_DIR/$file"
+  if [[ ! -f "$path" ]]; then
+    mkdir -p "$CACHE_DIR"
+    log "downloading $base_url/$file"
+    curl -fL --progress-bar -o "$path.part" "$base_url/$file"
+    local expected actual
+    expected="$(curl -fsSL "$base_url/SHA256SUMS" | awk -v f="$file" '$2 == "*" f || $2 == f { print $1 }')"
+    actual="$(sha256sum "$path.part" | cut -d' ' -f1)"
+    if [[ -z "$expected" || "$expected" != "$actual" ]]; then
+      rm -f "$path.part"
+      die "checksum mismatch for $file"
+    fi
+    mv "$path.part" "$path"
+  fi
+  echo "$path"
+}
+
+# Creates the overlay disk, the SSH key and the cloud-init seed of a new VM.
+create_vm() {
+  local base
+  base="$(base_image)"
+  mkdir -p "$DIR"
+  [[ -f "$KEY" ]] || ssh-keygen -q -t ed25519 -N "" -C "claude-vm-$NAME" -f "$KEY"
+  qemu-img create -q -f qcow2 -F qcow2 -b "$base" "$DISK" "$DISK_SIZE"
+
+  local tmp
+  tmp="$(mktemp -d)"
+  cat >"$tmp/meta-data" <<EOF
+instance-id: claude-vm-$NAME-$(date +%s)
+local-hostname: claude-vm-$NAME
+EOF
+  cat >"$tmp/user-data" <<EOF
+#cloud-config
+users:
+  - name: $SSH_USER
+    shell: /bin/bash
+    sudo: ALL=(ALL) NOPASSWD:ALL
+    ssh_authorized_keys:
+      - $(cat "$KEY.pub")
+ssh_pwauth: false
+package_update: false
+EOF
+  xorriso -as mkisofs -quiet -output "$SEED" -volid cidata -joliet -rock \
+    "$tmp/user-data" "$tmp/meta-data" 2>/dev/null
+  rm -rf "$tmp"
+}
+
+free_port() {
+  python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])'
+}
+
+cmd_up() {
+  local offline=0
+  for arg in "$@"; do
+    case "$arg" in
+      --offline) offline=1 ;;
+      *) die "unknown option for up: $arg" ;;
+    esac
+  done
+  check_deps
+  if is_running; then
+    log "VM '$NAME' is already running"
+    cmd_status
+    return
+  fi
+  [[ -f "$DISK" ]] || create_vm
+
+  local port net
+  port="$(free_port)"
+  echo "$port" >"$PORTFILE"
+  net="user,id=net0,hostfwd=tcp:127.0.0.1:$port-:22"
+  ((offline)) && net+=",restrict=on"
+
+  printf '{"mem":"%s","cpus":%s,"offline":%s}\n' "$MEM" "$CPUS" "$( ((offline)) && echo true || echo false)" >"$RUNFILE"
+
+  : >"$CONSOLE"
+  qemu-system-x86_64 \
+    -name "claude-vm-$NAME" \
+    -machine q35,accel=kvm -cpu host -smp "$CPUS" -m "$MEM" \
+    -drive "file=$DISK,if=virtio,format=qcow2" \
+    -drive "file=$SEED,if=virtio,format=raw,readonly=on" \
+    -netdev "$net" -device virtio-net-pci,netdev=net0 \
+    -device virtio-rng-pci \
+    -display none -serial "file:$CONSOLE" \
+    -daemonize -pidfile "$PIDFILE"
+
+  log "waiting for SSH on port $port"
+  ssh_opts
+  local deadline=$((SECONDS + BOOT_TIMEOUT))
+  until ssh "${SSH_OPTS[@]}" -o ConnectTimeout=3 -p "$port" "$SSH_USER@127.0.0.1" true 2>/dev/null; do
+    is_running || die "QEMU exited during boot, see: vm -n $NAME console"
+    ((SECONDS < deadline)) || die "SSH not ready after ${BOOT_TIMEOUT}s, see: vm -n $NAME console"
+    sleep 2
+  done
+
+  log "waiting for cloud-init"
+  if ! ssh "${SSH_OPTS[@]}" -p "$port" "$SSH_USER@127.0.0.1" cloud-init status --wait >/dev/null; then
+    log "warning: cloud-init reported errors (run: vm -n $NAME exec 'cloud-init status --long')"
+  fi
+  cmd_status
+}
+
+cmd_exec() {
+  require_running
+  ssh_opts
+  local port
+  port="$(cat "$PORTFILE")"
+  if (($# == 0)); then
+    exec ssh "${SSH_OPTS[@]}" -o BatchMode=no -t -p "$port" "$SSH_USER@127.0.0.1"
+  fi
+  exec ssh "${SSH_OPTS[@]}" -p "$port" "$SSH_USER@127.0.0.1" -- "$*"
+}
+
+cmd_push() {
+  (($# >= 2)) || die "usage: vm push <host-path>... <guest-path>"
+  require_running
+  ssh_opts
+  local dst="${*: -1}"
+  local srcs=("${@:1:$#-1}")
+  scp "${SSH_OPTS[@]}" -r -P "$(cat "$PORTFILE")" "${srcs[@]}" "$SSH_USER@127.0.0.1:$dst"
+}
+
+cmd_pull() {
+  (($# == 2)) || die "usage: vm pull <guest-path> <host-path>"
+  require_running
+  ssh_opts
+  scp "${SSH_OPTS[@]}" -r -P "$(cat "$PORTFILE")" "$SSH_USER@127.0.0.1:$1" "$2"
+}
+
+cmd_status() {
+  if [[ ! -d "$DIR" ]]; then
+    echo "$NAME: not created"
+  elif is_running; then
+    local port
+    port="$(cat "$PORTFILE")"
+    echo "$NAME: running (pid $(cat "$PIDFILE"), ssh -i $KEY -p $port $SSH_USER@127.0.0.1)"
+  else
+    echo "$NAME: stopped"
+  fi
+}
+
+cmd_list() {
+  if [[ "${1:-}" == "--json" ]]; then
+    list_json
+    return
+  fi
+  [[ -d "$STATE_ROOT" ]] || { echo "no VMs"; return; }
+  local d
+  for d in "$STATE_ROOT"/*/; do
+    [[ -d "$d" ]] || continue
+    "$0" -n "$(basename "$d")" status
+  done
+}
+
+# Prints all VMs as a JSON array: name, running, pid, port, RAM used by QEMU,
+# disk space used by the overlay, uptime, and the settings of the last start.
+list_json() {
+  local d name pid running port rss uptime disk run first=1
+  printf '['
+  for d in "$STATE_ROOT"/*/; do
+    [[ -d "$d" ]] || continue
+    name="$(basename "$d")"
+    pid=0 running=false port=0 rss=0 uptime=0 disk=0 run='{}'
+    if [[ -f "$d/qemu.pid" ]] && kill -0 "$(cat "$d/qemu.pid")" 2>/dev/null; then
+      pid="$(cat "$d/qemu.pid")"
+      running=true
+      port="$(cat "$d/ssh-port" 2>/dev/null || echo 0)"
+      rss="$(awk '/^VmRSS:/ { print $2 }' "/proc/$pid/status" 2>/dev/null || echo 0)"
+      uptime="$(ps -o etimes= -p "$pid" | tr -d ' ')" || uptime=0
+    fi
+    [[ -f "$d/disk.qcow2" ]] && disk="$(du -k "$d/disk.qcow2" | cut -f1)"
+    [[ -f "$d/run.json" ]] && run="$(cat "$d/run.json")"
+    ((first)) || printf ','
+    first=0
+    printf '{"name":"%s","running":%s,"pid":%s,"port":%s,"rssKb":%s,"diskKb":%s,"uptime":%s,"config":%s}' \
+      "$name" "$running" "$pid" "$port" "${rss:-0}" "$disk" "${uptime:-0}" "$run"
+  done
+  printf ']\n'
+}
+
+cmd_console() {
+  [[ -f "$CONSOLE" ]] || die "no console log for VM '$NAME'"
+  tail -n 100 "$CONSOLE"
+}
+
+cmd_down() {
+  if ! is_running; then
+    rm -f "$PIDFILE"
+    log "VM '$NAME' is not running"
+    return
+  fi
+  local pid
+  pid="$(cat "$PIDFILE")"
+  ssh_opts
+  ssh "${SSH_OPTS[@]}" -o ConnectTimeout=3 -p "$(cat "$PORTFILE")" "$SSH_USER@127.0.0.1" \
+    sudo systemctl poweroff >/dev/null 2>&1 || true
+  local i
+  for i in $(seq 30); do
+    kill -0 "$pid" 2>/dev/null || break
+    sleep 1
+  done
+  if kill -0 "$pid" 2>/dev/null; then
+    log "guest did not shut down, killing QEMU"
+    kill "$pid" 2>/dev/null || true
+    sleep 2
+    kill -9 "$pid" 2>/dev/null || true
+  fi
+  rm -f "$PIDFILE"
+  log "VM '$NAME' stopped"
+}
+
+cmd_destroy() {
+  cmd_down
+  rm -rf "$DIR"
+  log "VM '$NAME' deleted"
+}
+
+cmd_reset() {
+  cmd_destroy
+  cmd_up "$@"
+}
+
+(($# >= 1)) || { usage >&2; exit 2; }
+command="$1"
+shift
+case "$command" in
+  up) cmd_up "$@" ;;
+  exec) cmd_exec "$@" ;;
+  push) cmd_push "$@" ;;
+  pull) cmd_pull "$@" ;;
+  status) cmd_status ;;
+  list) cmd_list "$@" ;;
+  console) cmd_console ;;
+  down) cmd_down ;;
+  reset) cmd_reset "$@" ;;
+  destroy) cmd_destroy ;;
+  help | --help) usage ;;
+  *) usage >&2; exit 2 ;;
+esac

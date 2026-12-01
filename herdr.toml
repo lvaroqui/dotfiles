@@ -1,0 +1,16 @@
+onboarding = false
+
+[theme]
+name = "gruvbox"
+auto_switch = false
+
+
+[keys]
+previous_workspace = "ctrl+up"
+next_workspace = "ctrl+down"
+
+# Forks the Claude Code session of the focused pane into a new workspace.
+[[keys.command]]
+key = "prefix+shift+f"
+type = "shell"
+command = "~/.dotfiles/bin/herdr-fork-claude"
